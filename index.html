@@ -129,8 +129,8 @@ function heading(title,subtitle,actions=''){return '<div class="spread"><div><h1
 function panel(title,body,sub='',actions=''){return '<section class="panel"><div class="panel-head spread"><div><h2>'+title+'</h2>'+(sub?'<p class="muted">'+sub+'</p>':'')+'</div>'+(actions?'<div class="wrap no-print">'+actions+'</div>':'')+'</div>'+body+'</section>';}
 function empty(msg){return '<div class="empty">'+esc(msg)+'</div>';}
 function authFrame(html){app.innerHTML='<main class="auth-shell">'+brand()+html+'</main><div class="footer-note">SMK KAMUNTING · Student Late Record</div>';}
-function showMenu(){S.mode='menu';S.publicClasses=[];authFrame('<h1>Selamat datang</h1><p class="muted">Pilih jenis akses untuk Student Late Record.</p><div class="login-choices"><button type="button" class="login-choice" data-action="public-view"><strong>Daftar Murid Lewat</strong><small>Isi maklumat murid dan sebab kelewatan. Tiada log masuk diperlukan.</small></button><button type="button" class="login-choice teacher-choice" data-action="login-view"><strong>Log Masuk Guru</strong><small>Guru dan Super Admin: semak rekod serta laporan.</small></button></div>');}
-function showLogin(){S.mode='login';authFrame('<h1>Log masuk Guru</h1><p class="muted">Guru dan Super Admin menggunakan akaun sekolah masing-masing.</p><form id="login-form"><label for="username">Username / emel</label><input id="username" name="username" autocomplete="username" required placeholder="Username atau emel"><label for="password">Kata laluan</label><input id="password" name="password" type="password" autocomplete="current-password" required placeholder="••••••••"><button type="submit" class="btn">Log masuk</button></form>'+btn('Kembali','menu','secondary'));}
+function showMenu(){kioskClear();S.mode='menu';S.publicClasses=[];authFrame('<h1>Selamat datang</h1><p class="muted">Pilih jenis akses untuk Student Late Record.</p><div class="login-choices"><button type="button" class="login-choice" data-action="public-view"><strong>Daftar Murid Lewat</strong><small>Isi maklumat murid dan sebab kelewatan. Tiada log masuk diperlukan.</small></button><button type="button" class="login-choice teacher-choice" data-action="login-view"><strong>Log Masuk Guru</strong><small>Guru dan Super Admin: semak rekod serta laporan.</small></button></div>');}
+function showLogin(forLate=false){kioskClear();S.loginForLate=forLate;S.mode='login';authFrame('<h1>Log masuk Guru</h1><p class="muted">'+(forLate?'Log masuk sebagai Admin atau Super Admin untuk menggunakan carian nama dan IC.':'Guru dan Super Admin menggunakan akaun sekolah masing-masing.')+'</p><form id="login-form"><label for="username">Username / emel</label><input id="username" name="username" autocomplete="username" required placeholder="Username atau emel"><label for="password">Kata laluan</label><input id="password" name="password" type="password" autocomplete="current-password" required placeholder="••••••••"><button type="submit" class="btn">Log masuk</button></form>'+btn('Kembali','menu','secondary'));}
 async function fetchAll(table,order,ascending=true){const rows=[];let start=0;for(;;){const data=result(await db.from(table).select('*').eq('school_id',schoolId()).order(order,{ascending}).range(start,start+499))||[];rows.push(...data);if(data.length<500)break;start+=500;}return rows;}
 async function loadSchool(userId){const m=result(await db.from('memberships').select('*').eq('user_id',userId).order('created_at').limit(1))||[];if(!m.length)throw new Error('Akaun belum mempunyai keahlian sekolah. Semak memberships.');if(!['owner','admin','teacher'].includes(m[0].role))throw new Error('Akaun tiada akses laporan. Hubungi Super Admin.');S.membership=m[0];S.school=result(await db.from('schools').select('*').eq('id',m[0].school_id).single());await refresh();S.mode='admin';S.page='dashboard';render();}
 async function refresh(){const id=schoolId();if(!id)return;S.school=result(await db.from('schools').select('*').eq('id',id).single());if(teacher()){
@@ -154,8 +154,21 @@ function setTheme(theme){const c=THEME_PALETTES[theme]||THEME_PALETTES.Indigo;co
 function render(){if(S.mode!=='admin')return;setTheme(S.school.theme);if(teacher()&&!['dashboard','records','reports'].includes(S.page))S.page='dashboard';const header='<header class="header">'+brand()+'<div class="account"><div class="account-label"><strong>'+esc(S.membership.display_name)+'</strong><small>'+(owner()?'Super Admin':teacher()?'Guru · Baca sahaja':'Admin')+'</small></div>'+btn('Log keluar','logout','secondary sm')+'</div></header>';app.innerHTML=header+'<nav class="mobile-nav" aria-label="Menu">'+nav()+'</nav><div class="layout"><aside class="sidebar"><nav aria-label="Menu">'+nav()+'</nav></aside><main class="main"><div class="page">'+({dashboard:dashboard,late:latePage,records:teacherRecordsPage,students:studentsPage,classes:classesPage,imports:importsPage,reports:reportsPage,settings:settingsPage,staff:staffPage}[S.page]||dashboard)()+'</div></main></div>';if(S.page==='late')updateQuickMatches();}
 function metric(label,value){return '<section class="panel metric"><div class="metric-top">'+esc(label)+'<span class="metric-dot"></span></div><div class="metric-value mono">'+value+'</div></section>';}
 function dashboard(){const d=today(),week=startWeek(),month=d.slice(0,7);const a=S.records.filter(r=>dateKey(r.occurred_at)===d).length;const b=S.records.filter(r=>dateKey(r.occurred_at)>=week&&dateKey(r.occurred_at)<=d).length;const monthRows=S.records.filter(r=>dateKey(r.occurred_at).slice(0,7)===month);const c=monthRows.length;return heading('Papan Pemuka','Ringkasan rekod kelewatan · '+fmtDate(new Date()),btn('Muat semula','refresh','secondary'))+'<div class="metrics">'+metric('Lewat hari ini',a)+metric('Lewat minggu ini',b)+metric('Lewat bulan ini',c)+metric(teacher()?'Pelajar unik lewat bulan ini':'Pelajar aktif',teacher()?new Set(monthRows.map(r=>r.student_id)).size:S.students.filter(s=>s.student_status==='Aktif').length)+'</div>'+panel('Rekod terkini',recordTable(S.records.slice(0,8),false),teacher()?'Akses guru: lihat dan muat turun laporan sahaja.':'Rekod terbaru dipaparkan dahulu.',btn('Lihat semua','goto-late','secondary sm'))+panel('Analisis peratusan sebab kelewatan',reasonAnalysis(monthRows),'Bulan semasa · '+esc(month),btn('Lihat laporan','goto-reports','secondary sm'));}
-function lateForm(){return '<form id="late-form"><label for="quick-search">Cari pelajar</label><input id="quick-search" autocomplete="off" placeholder="Nama pelajar / No. K/P"><div id="quick-results"></div><div id="quick-picked">'+(S.pickedStudent?'<div class="selected-student">'+studentLine(S.pickedStudent)+'</div>':'')+'</div><label for="late-reason">Sebab kelewatan</label><select id="late-reason" required>'+options(REASONS,REASONS[0])+'</select><div id="other-reason" hidden><label for="late-other">Nyatakan sebab</label><input id="late-other" maxlength="80" placeholder="Sebab lain"></div><label for="late-notes">Catatan (pilihan)</label><textarea id="late-notes" maxlength="500" placeholder="Maklumat tambahan jika perlu"></textarea><div style="margin-top:13px" class="spread"><small>Masa direkod secara automatik.</small><button class="btn" type="submit">Simpan rekod</button></div></form>';}
-function updateQuickMatches(){const input=byId('quick-search'), holder=byId('quick-results');if(!input||!holder)return;const q=input.value.trim().toLowerCase();if(!q){holder.innerHTML='';return;}const matches=S.students.filter(s=>s.student_status==='Aktif'&&[s.nama_pelajar,s.no_kp,s.tingkatan,s.kelas].some(v=>text(v).toLowerCase().includes(q))).slice(0,10);holder.innerHTML=matches.length?'<div class="matches">'+matches.map(s=>'<button class="match" data-action="pick-student" data-id="'+esc(s.id)+'" type="button">'+studentLine(s)+'</button>').join('')+'</div>':empty('Tiada pelajar aktif ditemui.');}
+function lateForm(){return '<form id="late-form"><label for="quick-search">Cari pelajar</label><input id="quick-search" autocomplete="off" placeholder="Taip nama atau 2 digit awal IC"><div id="quick-results"></div><div id="quick-picked">'+(S.pickedStudent?'<div class="selected-student">'+quickStudentLine(S.pickedStudent)+'</div>':'')+'</div><div class="field-row"><div><label>Tarikh automatik</label><input readonly value="'+esc(fmtDate(new Date()))+'"></div><div><label>Masa (waktu Malaysia)</label><input id="quick-time" readonly value="'+esc(fmtTime(new Date()))+'"></div></div><label for="late-reason">Sebab kelewatan</label><select id="late-reason" required>'+options(REASONS,REASONS[0])+'</select><div id="other-reason" hidden><label for="late-other">Nyatakan sebab</label><input id="late-other" maxlength="80" placeholder="Sebab lain"></div><label for="late-notes">Catatan (pilihan)</label><textarea id="late-notes" maxlength="500" placeholder="Maklumat tambahan jika perlu"></textarea><div style="margin-top:13px" class="spread"><small>Masa direkod secara automatik.</small><button class="btn" type="submit">Simpan rekod</button></div></form>';}
+function quickName(v){return text(v).trim().replace(/\s+/g,' ').toLocaleLowerCase('ms');}
+function quickIC(v){return text(v).replace(/[\s-]/g,'');}
+function quickStudentLine(s){return studentLine(s)+'<small>No. IC: '+esc(s.no_kp||'—')+'</small>';}
+function updateQuickMatches(){
+ const input=byId('quick-search'),holder=byId('quick-results');
+ if(!input||!holder)return;
+ if(!admin()){holder.innerHTML='';return;}
+ const q=quickName(input.value),isIC=/^\d/.test(q),ic=quickIC(q);
+ if(!q){holder.innerHTML='';return;}
+ if((isIC&&!/^\d{2,12}$/.test(ic))||(!isIC&&q.length<2)){holder.innerHTML='<small>Taip sekurang-kurangnya 2 huruf atau digit IC.</small>';return;}
+ const all=S.students.filter(s=>s.student_status==='Aktif'&&(isIC?quickIC(s.no_kp).startsWith(ic):quickName(s.nama_pelajar).includes(q)));
+ const matches=all.slice(0,10);
+ holder.innerHTML=matches.length?'<div class="matches">'+matches.map(s=>'<button class="match" data-action="pick-student" data-id="'+esc(s.id)+'" type="button">'+quickStudentLine(s)+'</button>').join('')+'</div>'+(all.length>10?'<small>Lebih daripada 10 padanan. Teruskan menaip untuk mengecilkan carian.</small>':''):empty('Tiada pelajar aktif ditemui.');
+}
 function recordTable(rows,canDelete){if(!rows.length)return empty('Belum ada rekod kelewatan.');const map=studentMap();return '<div class="table-scroll"><table class="table"><thead><tr><th>Pelajar</th><th>Kelas</th><th>Tarikh / Masa</th><th>Sebab</th>'+(canDelete&&owner()?'<th class="no-print">Tindakan</th>':'')+'</tr></thead><tbody>'+rows.map(r=>{const s=map.get(r.student_id)||{};return '<tr><td class="maincell">'+esc(s.nama_pelajar||'—')+'</td><td>'+esc(s.tingkatan||'')+' '+esc(s.kelas||'')+'</td><td>'+fmtDate(r.occurred_at)+'<div class="subtle">'+fmtTime(r.occurred_at)+'</div></td><td>'+esc(r.reason)+(admin()&&r.recorded_by===null?'<div class="subtle">Daftar awam · semak jika perlu</div>':'')+'<div class="subtle">'+esc(r.notes||'')+'</div></td>'+(canDelete&&owner()?'<td class="no-print">'+btn('Padam','delete-record','danger sm','data-id="'+esc(r.id)+'"')+'</td>':'')+'</tr>';}).join('')+'</tbody></table></div>';}
 function pageNav(page,count,size,kind){const total=Math.max(1,Math.ceil(count/size));return '<div class="spread page-info no-print"><span>'+count+' rekod · Halaman '+page+' / '+total+'</span><div class="wrap">'+btn('Sebelum',kind+'-prev','secondary sm',page<=1?'disabled':'')+btn('Seterusnya',kind+'-next','secondary sm',page>=total?'disabled':'')+'</div></div>';}
 function recordFiltered(){const q=S.recordSearch.trim().toLowerCase(),map=studentMap();return S.records.filter(r=>{const s=map.get(r.student_id)||{};return (!S.recordDate||dateKey(r.occurred_at)===S.recordDate)&&(!q||[s.nama_pelajar,s.no_kp,s.kelas,s.tingkatan,r.reason].some(v=>text(v).toLowerCase().includes(q)));});}
@@ -195,9 +208,94 @@ function reasonAnalysis(rows){
  return '<div class="reason-analysis">'+stats.map(r=>'<div class="reason-bar"><div class="spread"><strong>'+esc(r.label)+'</strong><div class="reason-values"><span class="reason-count">'+r.count+' rekod</span><span class="reason-percent">'+r.pct.toFixed(1)+'%</span></div></div><div class="reason-track" role="img" aria-label="'+esc(r.label)+': '+r.pct.toFixed(1)+' peratus"><div class="bar" style="width:'+r.pct+'%"></div></div></div>').join('')+'<div class="spread total"><span>Jumlah kelewatan <strong>'+rows.length+' rekod</strong></span><strong>100.0%</strong></div><p class="muted">Peratus = bilangan rekod sebab ÷ jumlah rekod dalam tempoh dipilih × 100. Sebab tersuai dikumpulkan sebagai Lain-lain; butiran asal kekal pada senarai rekod.</p></div>';
 }
 function reportsPage(){const rows=reportRows(),map=studentMap(),students=freq(rows,r=>map.get(r.student_id)?.nama_pelajar),classIds=freq(rows,r=>{const s=map.get(r.student_id);return s?s.tingkatan+' '+s.kelas:'—';});return heading('Laporan & Analisis','Analisis bulanan berdasarkan rekod sebenar.',btn('Muat semula','refresh','secondary')+btn('Muat turun CSV','export-report','secondary')+btn('Cetak / Simpan PDF','print-report'))+'<div class="print-only"><h1>STUDENT LATE RECORD — '+esc(S.school.name)+'</h1><p>Laporan bulan '+esc(S.reportMonth)+'</p></div>'+panel('Ringkasan bulan','<div class="no-print" style="max-width:220px;margin-bottom:14px"><label for="report-month">Pilih bulan</label><input type="month" id="report-month" value="'+esc(S.reportMonth)+'"></div><div class="metrics-mini"><div><small>Jumlah rekod</small><strong>'+rows.length+'</strong></div><div><small>Pelajar unik</small><strong>'+new Set(rows.map(r=>r.student_id)).size+'</strong></div><div><small>Kelas terlibat</small><strong>'+classIds.length+'</strong></div></div>')+'<div class="two">'+panel('Analisis peratusan sebab kelewatan',reasonAnalysis(rows),'Mengikut bulan yang dipilih.',btn('CSV analisis','export-reasons','secondary sm'))+panel('Pelajar paling kerap lewat',bars(students))+'</div>'+panel('Kekerapan kelas',bars(classIds))+panel('Butiran rekod '+esc(S.reportMonth),recordTable(rows,owner()),'',owner()?btn('Padam rekod bulan ini','delete-month','danger sm'):'');}
-function settingsPage(){return heading('Tetapan','Urus maklumat dan penampilan sekolah.')+panel('Maklumat sekolah','<form id="settings-form"><label>Nama sekolah</label><input id="school-name" value="'+esc(S.school.name)+'" required><div class="field-row"><div><label>Jenis sekolah</label><select id="school-type">'+opt('secondary','Sekolah Menengah',S.school.school_type)+opt('primary','Sekolah Rendah',S.school.school_type)+'</select></div><div><label>Warna tema</label><select id="school-theme">'+options(['Indigo','Blue','Teal','Maroon','Orange'],S.school.theme)+'</select><small>Pratonton serta-merta. Simpan tetapan untuk kekalkan tema.</small></div></div><div style="margin-top:15px"><button class="btn" type="submit">Simpan tetapan</button></div></form><hr style="border:0;border-top:1px solid var(--border);margin:20px 0"><h3>Logo sekolah</h3><div class="wrap" style="padding:12px 0">'+logo()+'<span class="muted">PNG, JPG atau WebP · maksimum 1 MB</span></div><input type="file" id="logo-file" accept="image/png,image/jpeg,image/webp">')+(owner()?panel('Pendaftaran Murid Lewat','<div class="spread"><div><strong>'+(S.publicRegistration===null?'Belum dikonfigurasi':S.publicRegistration?'Pendaftaran dibuka':'Pendaftaran ditutup')+'</strong><p class="muted">Borang tanpa log masuk hanya dibuka pada waktu yang dikawal oleh sekolah.</p></div>'+(S.publicRegistration===null?'':btn(S.publicRegistration?'Tutup pendaftaran':'Buka pendaftaran','toggle-public-registration',S.publicRegistration?'secondary':'btn'))+'</div>')+panel('Pengurusan data','<div class="danger-zone"><strong>Reset data mengikut tingkatan</strong><p class="muted">Memadam pelajar dan rekod lewat dalam tingkatan yang dipilih. Buat sandaran dahulu.</p><div class="wrap" style="margin-top:10px"><select id="reset-level" style="max-width:190px">'+options(levelList())+'</select>'+btn('Reset tingkatan','reset-level','danger')+'</div><hr style="border:0;border-top:1px solid #f3dce1;margin:15px 0"><strong>Reset keseluruhan data sekolah</strong><p class="muted">Sekolah, logo dan akaun owner dikekalkan. Semua pelajar, kelas, rekod lewat dan akses petugas tambahan dipadam.</p><div style="margin-top:10px">'+btn('Reset semua data','reset-all','danger')+'</div></div>'):'');}
+function settingsPage(){return heading('Tetapan','Urus maklumat dan penampilan sekolah.')+(admin()?panel('Mod Kiosk Sekolah','<p class="muted">Aktifkan pada peranti sekolah yang diawasi. Murid boleh mencari nama atau IC tanpa log masuk sendiri. Kebenaran tamat selepas 8 jam dan tidak memberikan akses Admin.</p><div class="wrap" style="margin-top:12px">'+btn('Aktifkan Kiosk pada peranti ini','kiosk-start')+btn('Tamatkan semua sesi kiosk','kiosk-revoke','secondary')+'</div>'):'')+panel('Maklumat sekolah','<form id="settings-form"><label>Nama sekolah</label><input id="school-name" value="'+esc(S.school.name)+'" required><div class="field-row"><div><label>Jenis sekolah</label><select id="school-type">'+opt('secondary','Sekolah Menengah',S.school.school_type)+opt('primary','Sekolah Rendah',S.school.school_type)+'</select></div><div><label>Warna tema</label><select id="school-theme">'+options(['Indigo','Blue','Teal','Maroon','Orange'],S.school.theme)+'</select><small>Pratonton serta-merta. Simpan tetapan untuk kekalkan tema.</small></div></div><div style="margin-top:15px"><button class="btn" type="submit">Simpan tetapan</button></div></form><hr style="border:0;border-top:1px solid var(--border);margin:20px 0"><h3>Logo sekolah</h3><div class="wrap" style="padding:12px 0">'+logo()+'<span class="muted">PNG, JPG atau WebP · maksimum 1 MB</span></div><input type="file" id="logo-file" accept="image/png,image/jpeg,image/webp">')+(owner()?panel('Pendaftaran Murid Lewat','<div class="spread"><div><strong>'+(S.publicRegistration===null?'Belum dikonfigurasi':S.publicRegistration?'Pendaftaran dibuka':'Pendaftaran ditutup')+'</strong><p class="muted">Borang tanpa log masuk hanya dibuka pada waktu yang dikawal oleh sekolah.</p></div>'+(S.publicRegistration===null?'':btn(S.publicRegistration?'Tutup pendaftaran':'Buka pendaftaran','toggle-public-registration',S.publicRegistration?'secondary':'btn'))+'</div>')+panel('Pengurusan data','<div class="danger-zone"><strong>Reset data mengikut tingkatan</strong><p class="muted">Memadam pelajar dan rekod lewat dalam tingkatan yang dipilih. Buat sandaran dahulu.</p><div class="wrap" style="margin-top:10px"><select id="reset-level" style="max-width:190px">'+options(levelList())+'</select>'+btn('Reset tingkatan','reset-level','danger')+'</div><hr style="border:0;border-top:1px solid #f3dce1;margin:15px 0"><strong>Reset keseluruhan data sekolah</strong><p class="muted">Sekolah, logo dan akaun owner dikekalkan. Semua pelajar, kelas, rekod lewat dan akses petugas tambahan dipadam.</p><div style="margin-top:10px">'+btn('Reset semua data','reset-all','danger')+'</div></div>'):'');}
 function staffPage(){if(!owner())return empty('Akses tidak dibenarkan.');return heading('Pengurusan Admin','Cipta akaun dan urus akses pengurusan sekolah.')+panel('Cipta akaun petugas','<form id="staff-form"><div class="field-row"><div><label>Username</label><input id="staff-user" required placeholder="Contoh: cikgu01"></div><div><label>Nama paparan</label><input id="staff-name" required></div><div><label>Kata laluan sementara</label><input type="password" id="staff-password" minlength="12" required autocomplete="new-password"></div><div><label>Peranan</label><select id="staff-role">'+opt('admin','Admin','admin')+opt('staff','Petugas','')+'</select></div></div><div style="margin-top:15px"><button type="submit" class="btn">Cipta akaun</button></div></form><div class="banner">Fungsi ini memerlukan Edge Function create-staff diaktifkan di Supabase. Akaun guru buat masa ini didaftarkan melalui Authentication dan memberships.</div>')+panel('Akses sekolah',S.members.length?'<div class="table-scroll"><table class="table"><thead><tr><th>Nama</th><th>Username</th><th>Peranan</th><th>Tindakan</th></tr></thead><tbody>'+S.members.map(m=>'<tr><td>'+esc(m.display_name)+'</td><td>'+esc(m.username||'—')+'</td><td><span class="pill '+(m.role==='owner'?'owner':'')+'">'+esc(m.role)+'</span></td><td>'+(m.role==='owner'?'—':btn('Tarik akses','revoke-staff','danger sm','data-id="'+esc(m.id)+'"'))+'</td></tr>').join('')+'</tbody></table></div>':empty('Tiada akaun.'));}
-function showPublic(){S.mode='public';S.publicClasses=[];authFrame('<h1>Daftar Murid Lewat</h1><p class="muted">Isi nama penuh dan kelas murid. Masa kelewatan direkod secara automatik.</p><div id="public-form-host"><div class="banner">Menyemak pendaftaran…</div></div>'+btn('Kembali','menu','secondary'));loadPublicClasses();}
+const KIOSK_KEY='slr-kiosk-v1';
+let kioskTimer=null,kioskSearchSeq=0,kioskViewSeq=0,kioskPicked=null,kioskMatches=[];
+function kioskToken(){
+ try{const v=JSON.parse(localStorage.getItem(KIOSK_KEY)||'null');if(v&&typeof v.token==='string'&&/^[0-9a-f]{64}$/.test(v.token)&&Date.parse(v.expires_at)>Date.now())return v.token;}catch(_){}
+ return '';
+}
+function kioskForget(){try{localStorage.removeItem(KIOSK_KEY);}catch(_){}}
+function kioskClear(){clearTimeout(kioskTimer);kioskSearchSeq++;kioskPicked=null;kioskMatches=[];}
+async function showPublic(){
+ S.mode='public';S.publicClasses=[];kioskClear();const view=++kioskViewSeq;
+ const t=kioskToken();
+ authFrame('<h1>Daftar Murid Lewat</h1><p class="muted">Masa kelewatan direkod secara automatik.</p><div id="public-form-host"><div class="banner">Menyemak pendaftaran…</div></div>'+btn('Kembali','menu','secondary'));
+ if(t){
+  try{
+   const status=result(await db.rpc('slr_kiosk_status',{p_token:t}));
+   if(S.mode!=='public'||view!==kioskViewSeq)return;
+   if(status?.ok){renderKiosk();return;}
+   kioskForget();
+  }catch(_){
+   if(S.mode!=='public'||view!==kioskViewSeq)return;
+   byId('public-form-host').innerHTML='<div class="banner error">Carian kiosk tidak dapat disambungkan. Cuba semula atau gunakan borang biasa.</div>'+btn('Cuba semula','public-view')+btn('Borang biasa','kiosk-manual','secondary');return;
+  }
+ }
+ if(S.mode==='public'&&view===kioskViewSeq)loadPublicClasses();
+}
+function renderKiosk(){
+ kioskClear();
+ byId('public-form-host').innerHTML='<form id="kiosk-register-form"><label for="kiosk-search">Cari Nama Murid / No. IC</label><input id="kiosk-search" maxlength="150" autocomplete="off" spellcheck="false" placeholder="Taip sebahagian nama atau nombor IC"><div id="kiosk-results" aria-live="polite"></div><p class="muted" style="margin-top:6px">Taip sekurang-kurangnya 2 huruf atau digit dan pilih murid.</p><div id="kiosk-picked" hidden><label>Nama murid</label><input id="kiosk-name" readonly><div class="field-row"><div><label>Tingkatan / Tahun</label><input id="kiosk-level" readonly></div><div><label>Kelas</label><input id="kiosk-class" readonly></div></div></div><div class="field-row"><div><label>Tarikh (auto)</label><input id="kiosk-date" readonly value="'+esc(fmtDate(new Date()))+'"></div><div><label>Masa (auto)</label><input id="kiosk-time" readonly value="'+esc(fmtTime(new Date()))+'"></div></div><label for="kiosk-reason">Sebab kelewatan</label><select id="kiosk-reason" required>'+opt('','Pilih sebab','')+options(REASONS)+'</select><div id="kiosk-other-wrap" hidden><label for="kiosk-other">Nyatakan sebab</label><input id="kiosk-other" maxlength="80"></div><label for="kiosk-notes">Catatan (pilihan)</label><textarea id="kiosk-notes" maxlength="500" placeholder="Maklumat tambahan jika perlu"></textarea><button id="kiosk-submit" type="submit" class="btn" disabled>Simpan rekod kelewatan</button></form><div style="margin-top:12px"><small>Mod Kiosk aktif · Peranti sekolah</small> '+btn('Tamatkan kiosk','kiosk-stop','secondary sm')+'</div>';
+}
+function kioskQueryChanged(){
+ const el=byId('kiosk-search'),res=byId('kiosk-results');if(!el||!res)return;
+ kioskClear();const seq=kioskSearchSeq;
+ byId('kiosk-picked').hidden=true;byId('kiosk-submit').disabled=true;
+ ['kiosk-name','kiosk-level','kiosk-class'].forEach(id=>byId(id).value='');
+ res.innerHTML='';
+ const query=el.value.trim().replace(/\s+/g,' '),isIC=/^\d/.test(query),ic=query.replace(/[\s-]/g,'');
+ if(!query)return;
+ if(isIC?!/^\d{2,12}$/.test(ic):query.length<2)return;
+ res.innerHTML='<small>Mencari murid…</small>';
+ kioskTimer=setTimeout(async()=>{
+  const token=kioskToken();
+  const current=()=>S.mode==='public'&&seq===kioskSearchSeq&&byId('kiosk-results')===res;
+  if(!token){if(current())res.innerHTML='<div class="banner error">Sesi tamat. Hubungi guru.</div>';return;}
+  try{
+   const data=result(await db.rpc('slr_kiosk_search',{p_token:token,p_query:query}));
+   if(!current())return;
+   if(!data?.ok){res.innerHTML='<div class="banner error">'+esc(data?.error||'Carian gagal.')+'</div>';return;}
+   kioskMatches=Array.isArray(data.matches)?data.matches:[];
+   res.innerHTML=kioskMatches.length?'<div class="matches" style="max-height:260px;overflow:auto" aria-label="Cadangan murid">'+kioskMatches.map(m=>'<button class="match" type="button" data-action="kiosk-pick" data-id="'+esc(m.id)+'"><strong>'+esc(m.nama_pelajar)+'</strong><small>'+esc(m.ic_mask)+' · '+esc(m.tingkatan)+' · '+esc(m.kelas)+'</small></button>').join('')+'</div>'+(kioskMatches.length===10?'<small>Teruskan menaip untuk mengecilkan carian.</small>':''):'<div class="banner">Tiada murid aktif ditemui. Cuba ejaan atau IC lain, atau hubungi guru.</div>';
+  }catch(_){if(current())res.innerHTML='<div class="banner error">Carian tidak dapat disambungkan. Cuba semula.</div>';}
+ },320);
+}
+function kioskPick(id){
+ const m=kioskMatches.find(x=>x.id===id);if(!m||!byId('kiosk-search'))return;
+ kioskClear();kioskPicked=m;
+ byId('kiosk-search').value=m.nama_pelajar;
+ byId('kiosk-results').innerHTML='';
+ byId('kiosk-name').value=m.nama_pelajar;byId('kiosk-level').value=m.tingkatan;byId('kiosk-class').value=m.kelas;
+ byId('kiosk-picked').hidden=false;byId('kiosk-submit').disabled=false;
+ byId('kiosk-reason').focus();
+}
+async function kioskRegister(){
+ const token=kioskToken(),student=kioskPicked,reason=byId('kiosk-reason').value;
+ if(!token||!student||!reason)throw new Error('Sila pilih murid dan sebab kelewatan; pastikan kiosk masih aktif.');
+ const other=byId('kiosk-other').value.trim(),notes=byId('kiosk-notes').value.trim();
+ if(reason==='Lain-lain'&&!other)throw new Error('Sila nyatakan sebab kelewatan.');
+ const data=result(await db.rpc('slr_kiosk_submit',{p_token:token,p_student_id:student.id,p_reason:reason,p_other:other,p_notes:notes}));
+ if(!data?.ok)throw new Error(data?.error||'Rekod tidak dapat disimpan.');
+ kioskClear();S.mode='public-done';authFrame('<h1>Rekod berjaya disimpan</h1><div class="banner success">Rekod kelewatan telah dihantar kepada guru. Terima kasih.</div>'+btn('Daftar murid seterusnya','public-view')+btn('Kembali ke halaman utama','menu','secondary'));
+}
+async function activateKiosk(){
+ if(!admin())throw new Error('Admin sahaja.');
+ const data=result(await db.rpc('slr_kiosk_start',{p_school_id:schoolId()}));
+ if(!data?.ok||!data.token)throw new Error(data?.error||'Kiosk gagal diaktifkan.');
+ try{
+  localStorage.setItem(KIOSK_KEY,JSON.stringify({token:data.token,expires_at:data.expires_at}));
+  result(await db.auth.signOut({scope:'local'}));
+ }catch(e){kioskForget();try{await db.rpc('slr_kiosk_stop',{p_token:data.token});}catch(_){};throw e;}
+ Object.assign(S,{mode:'public',school:{},membership:null,students:[],classes:[],records:[],members:[],logo:'',pickedStudent:null,importRows:[],importName:'',studentSearch:'',recordSearch:'',publicRegistration:null,modal:null});
+ closeModal();setTheme('Indigo');await showPublic();
+}
+async function stopKiosk(){
+ const token=kioskToken();
+ if(token){const stopped=result(await db.rpc('slr_kiosk_stop',{p_token:token}));if(!stopped)throw new Error('Gagal menamatkan sesi. Cuba lagi.');}
+ kioskForget();kioskClear();showMenu();
+}
 async function loadPublicClasses(){
  try{const data=result(await db.rpc('slr_public_late_classes'));if(S.mode!=='public')return;if(!data?.ok){byId('public-form-host').innerHTML='<div class="banner error">'+esc(data?.error||'Pendaftaran belum tersedia.')+'</div>';return;}
  S.publicClasses=Array.isArray(data.classes)?data.classes:[];
@@ -214,14 +312,20 @@ async function publicRegister(){
  if(!data?.ok)throw new Error(data?.error||'Rekod tidak dapat disimpan.');
  S.mode='public-done';S.publicClasses=[];authFrame('<h1>Rekod berjaya disimpan</h1><div class="banner success">Rekod kelewatan telah dihantar kepada guru. Terima kasih.</div>'+btn('Daftar murid seterusnya','public-view')+btn('Kembali ke halaman utama','menu','secondary'));
 }
-async function loginUser(form){const v=byId('username').value.trim().toLowerCase(),password=byId('password').value;const email=v.includes('@')?v:v==='admin'?OWNER_EMAIL:v+'@'+LOGIN_DOMAIN;try{const r=result(await db.auth.signInWithPassword({email,password}));await loadSchool(r.user.id);notify('Selamat datang, '+S.membership.display_name+'.');}catch(e){await db.auth.signOut();throw e;}}
+async function loginUser(form){const v=byId('username').value.trim().toLowerCase(),password=byId('password').value;const email=v.includes('@')?v:v==='admin'?OWNER_EMAIL:v+'@'+LOGIN_DOMAIN;try{const r=result(await db.auth.signInWithPassword({email,password}));await loadSchool(r.user.id);if(S.loginForLate){S.loginForLate=false;if(admin()){S.page='late';render();}else{notify('Carian murid memerlukan akses Admin atau Super Admin.',true);return;}}notify('Selamat datang, '+S.membership.display_name+'.');}catch(e){await db.auth.signOut();throw e;}}
 async function afterChange(message){await refresh();closeModal();render();notify(message);}
 async function rpc(name,args){return result(await db.rpc(name,args));}
 function confirmation(message,expected){const v=prompt(message+'\n\nTaip '+expected+' untuk sahkan.');return v!==null&&v.trim()===expected;}
 async function doAction(action,id){if(teacher()&&!['logout','refresh','goto-late','goto-reports','clear-record-filter','records-prev','records-next','export-records','export-report','export-reasons','print-report','close-modal'].includes(action))return;switch(action){
  case 'menu':showMenu();break;
  case 'login-view':showLogin();break;
- case 'public-view':showPublic();break;
+ case 'late-login-view':showLogin(true);break;
+ case 'public-view':await showPublic();break;
+ case 'kiosk-start':if(admin()&&confirm('Aktifkan kiosk selama 8 jam dan log keluar Admin pada peranti ini?'))await task(activateKiosk);break;
+ case 'kiosk-revoke':if(admin()&&confirm('Tamatkan semua sesi kiosk sekolah?'))await task(async()=>{result(await db.rpc('slr_kiosk_revoke_school',{p_school_id:schoolId()}));kioskForget();notify('Semua sesi kiosk ditamatkan.');});break;
+ case 'kiosk-pick':kioskPick(id);break;
+ case 'kiosk-stop':if(confirm('Tamatkan sesi kiosk pada peranti ini?'))await task(stopKiosk);break;
+ case 'kiosk-manual':kioskClear();loadPublicClasses();break;
  case 'close-modal':closeModal();break;
  case 'logout':await task(async()=>{await db.auth.signOut();Object.assign(S,{mode:'menu',school:{},membership:null,students:[],classes:[],records:[],members:[],logo:'',pickedStudent:null,importRows:[],importName:'',studentSearch:'',recordSearch:''});setTheme('Indigo');showMenu();});break;
  case 'toggle-public-registration':if(owner()&&S.publicRegistration!==null){await task(async()=>{await rpc('slr_set_public_registration',{p_school_id:schoolId(),p_enabled:!S.publicRegistration});await afterChange('Tetapan pendaftaran dikemas kini.');});}break;
@@ -229,7 +333,7 @@ async function doAction(action,id){if(teacher()&&!['logout','refresh','goto-late
  case 'goto-late':S.page=teacher()?'records':'late';S.pickedStudent=null;render();break;
  case 'goto-import':S.page='imports';render();break;
  case 'goto-reports':S.reportMonth=today().slice(0,7);S.page='reports';render();break;
- case 'pick-student':S.pickedStudent=lookupStudent(id);byId('quick-search').value='';byId('quick-results').innerHTML='';byId('quick-picked').innerHTML='<div class="selected-student">'+studentLine(S.pickedStudent)+'</div>';break;
+ case 'pick-student':S.pickedStudent=lookupStudent(id);byId('quick-search').value='';byId('quick-results').innerHTML='';byId('quick-picked').innerHTML='<div class="selected-student">'+quickStudentLine(S.pickedStudent)+'</div>';break;
  case 'clear-record-filter':S.recordSearch='';S.recordDate='';S.recordPage=1;render();break;
  case 'records-prev':S.recordPage--;byId('records-holder').innerHTML=recordsSlice();break;
  case 'records-next':S.recordPage++;byId('records-holder').innerHTML=recordsSlice();break;
@@ -274,12 +378,14 @@ document.addEventListener('submit',e=>{const f=e.target;if(!f.id)return;e.preven
  case 'settings-form':{const name=byId('school-name').value.trim();if(name.length<2)throw new Error('Nama sekolah tidak sah.');const schoolType=byId('school-type').value;if(schoolType!==S.school.school_type&&S.students.length)throw new Error('Jenis sekolah tidak boleh ditukar semasa data pelajar masih wujud.');result(await db.from('schools').update({name,school_type:schoolType,theme:byId('school-theme').value}).eq('id',schoolId()).select('id').single());await afterChange('Tetapan disimpan.');break;}
  case 'staff-form':{if(!owner())throw new Error('Super Admin sahaja.');const username=byId('staff-user').value.trim().toLowerCase();if(username==='admin'||!/^[a-z][a-z0-9_.-]{2,31}$/.test(username))throw new Error('Username tidak sah / telah dikhaskan.');const response=await db.functions.invoke('create-staff',{body:{school_id:schoolId(),username,password:byId('staff-password').value,display_name:byId('staff-name').value.trim(),role:byId('staff-role').value}});if(response.error)throw new Error('Fungsi create-staff belum aktif atau permintaan gagal.');await afterChange('Akaun petugas dicipta.');break;}
  case 'public-register-form':await publicRegister();break;
+ case 'kiosk-register-form':await kioskRegister();break;
  }});});
-document.addEventListener('input',e=>{const t=e.target;if(t.id==='quick-search'){S.pickedStudent=null;byId('quick-picked').innerHTML='';updateQuickMatches();}else if(t.id==='student-search'){S.studentSearch=t.value;S.studentPage=1;byId('students-holder').innerHTML=studentsSlice();}else if(t.id==='record-search'){S.recordSearch=t.value;S.recordPage=1;byId('records-holder').innerHTML=recordsSlice();}});
+document.addEventListener('input',e=>{const t=e.target;if(t.id==='kiosk-search'){kioskQueryChanged();}else if(t.id==='quick-search'){S.pickedStudent=null;byId('quick-picked').innerHTML='';updateQuickMatches();}else if(t.id==='student-search'){S.studentSearch=t.value;S.studentPage=1;byId('students-holder').innerHTML=studentsSlice();}else if(t.id==='record-search'){S.recordSearch=t.value;S.recordPage=1;byId('records-holder').innerHTML=recordsSlice();}});
 document.addEventListener('change',e=>{const t=e.target;switch(t.id){
  case 'late-reason':byId('other-reason').hidden=t.value!=='Lain-lain';break;
  case 'public-level':byId('public-class').innerHTML=opt('','Pilih kelas','')+options([...new Set(S.publicClasses.filter(c=>c.tingkatan===t.value).map(c=>c.kelas))].sort((a,b)=>a.localeCompare(b,'ms')));break;
  case 'public-reason':byId('public-other-wrap').hidden=t.value!=='Lain-lain';break;
+ case 'kiosk-reason':byId('kiosk-other-wrap').hidden=t.value!=='Lain-lain';break;
  case 'student-level':S.studentLevel=t.value;S.studentClass='';S.studentPage=1;render();break;
  case 'student-class':S.studentClass=t.value;S.studentPage=1;byId('students-holder').innerHTML=studentsSlice();break;
  case 'show-inactive':S.showInactive=t.checked;S.studentPage=1;byId('students-holder').innerHTML=studentsSlice();break;
@@ -290,6 +396,7 @@ document.addEventListener('change',e=>{const t=e.target;switch(t.id){
  case 'import-file':task(()=>readImport(t.files[0]));break;
  case 'logo-file':if(t.files[0])task(async()=>{const f=t.files[0];if(f.size>1048576||!['image/png','image/jpeg','image/webp'].includes(f.type))throw new Error('Logo mesti PNG, JPG atau WebP maksimum 1 MB.');const ext=f.type.split('/')[1].replace('jpeg','jpg');const path=schoolId()+'/logo_'+Date.now()+'.'+ext;result(await db.storage.from('school-logos').upload(path,f,{contentType:f.type}));result(await db.from('schools').update({logo_path:path}).eq('id',schoolId()).select('id').single());await afterChange('Logo dikemas kini.');});break;
  }});
+setInterval(()=>{const now=new Date();for(const id of ['quick-time','kiosk-time']){const el=byId(id);if(el)el.value=fmtTime(now);}const date=byId('kiosk-date');if(date)date.value=fmtDate(now);},1000);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal();});
 if(!window.supabase?.createClient){authFrame('<h1>Sambungan tidak tersedia</h1><div class="banner error">Pustaka Supabase tidak dapat dimuat. Pastikan sambungan internet tersedia, kemudian tekan F5.</div>');}
 else{db=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false}});showMenu();}
